@@ -1,0 +1,9 @@
+{
+  "name": "blob-hop",
+  "version": "0.2.0",
+  "private": true,
+  "description": "Blob Hop: a one-tap browser mini-game for dotop",
+  "scripts": {
+    "test": "node --test tests/"
+  }
+}
