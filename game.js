@@ -68,6 +68,166 @@
     ctx.closePath();
   }
 
+  /* Painting: the pieces of the picture, also used for the promo art (press/). Sizes are in game units. */
+
+  function paintSky(ctx, c, o) {
+    const w = o.w, ground = o.ground, time = o.time || 0;
+    const sky = ctx.createLinearGradient(0, 0, 0, ground);
+    sky.addColorStop(0, css(c.top)); sky.addColorStop(1, css(c.bottom));
+    ctx.fillStyle = sky; ctx.fillRect(-20, -20, w + 40, ground + 20);
+    for (const st of o.stars || []) {
+      ctx.fillStyle = css(WHITE, 0.25 + 0.45 * (0.5 + 0.5 * Math.sin(time * 2 + st.p)));
+      ctx.beginPath(); ctx.arc(st.x, st.y, st.r, 0, TAU); ctx.fill();
+    }
+    if (o.moon !== false) {
+      const mx = o.moon ? o.moon.x : w - 82, my = o.moon ? o.moon.y : 128, mr = o.moon && o.moon.r ? o.moon.r : 26;
+      const halo = ctx.createRadialGradient(mx, my, mr * 0.25, mx, my, mr * 4.6);
+      halo.addColorStop(0, css(c.glow, 0.35)); halo.addColorStop(1, css(c.glow, 0));
+      ctx.fillStyle = halo; ctx.fillRect(mx - mr * 4.6, my - mr * 4.6, mr * 9.2, mr * 9.2);
+      ctx.fillStyle = css(c.glow, 0.9); ctx.beginPath(); ctx.arc(mx, my, mr, 0, TAU); ctx.fill();
+      ctx.fillStyle = css(c.top, 0.14);
+      ctx.beginPath(); ctx.arc(mx - mr * 0.3, my - mr * 0.2, mr * 0.23, 0, TAU); ctx.fill();
+      ctx.beginPath(); ctx.arc(mx + mr * 0.35, my + mr * 0.3, mr * 0.15, 0, TAU); ctx.fill();
+    }
+    for (const b of o.ambient || []) {
+      const x = b.x + Math.sin(time * 1.3 + b.p) * 6;
+      ctx.strokeStyle = css(WHITE, 0.14); ctx.lineWidth = 1.2;
+      ctx.beginPath(); ctx.arc(x, b.y, b.r, 0, TAU); ctx.stroke();
+      ctx.fillStyle = css(WHITE, 0.2);
+      ctx.beginPath(); ctx.arc(x - b.r * 0.35, b.y - b.r * 0.35, b.r * 0.25, 0, TAU); ctx.fill();
+    }
+  }
+
+  function hillPath(ctx, w, ground, offset, base, amp, freq) {
+    ctx.beginPath(); ctx.moveTo(-20, ground);
+    for (let x = -20; x <= w + 20; x += 10) {
+      const u = (x + offset) * freq;
+      ctx.lineTo(x, base - amp * (0.55 + 0.45 * Math.sin(u)) - amp * 0.25 * Math.sin(u * 2.7 + 1));
+    }
+    ctx.lineTo(w + 20, ground); ctx.closePath();
+  }
+
+  function paintLand(ctx, c, o) {
+    const w = o.w, h = o.h, ground = o.ground;
+    hillPath(ctx, w, ground, o.farX || 0, ground - 60, 90, 0.012); ctx.fillStyle = css(c.far); ctx.fill();
+    hillPath(ctx, w, ground, o.nearX || 0, ground - 10, 60, 0.02); ctx.fillStyle = css(c.near); ctx.fill();
+    ctx.fillStyle = css(c.ground); ctx.fillRect(-20, ground, w + 40, h - ground + 20);
+    ctx.fillStyle = css(c.near, 0.6);
+    const off = (o.groundX || 0) % 48;
+    for (let x = -off - 48; x < w + 48; x += 48) {
+      ctx.beginPath(); ctx.ellipse(x + 12, ground + 26, 10, 3, 0, 0, TAU); ctx.fill();
+      ctx.beginPath(); ctx.ellipse(x + 36, ground + 60, 14, 4, 0, 0, TAU); ctx.fill();
+    }
+    const glow = ctx.createLinearGradient(0, ground - 16, 0, ground + 2);
+    glow.addColorStop(0, css(c.line, 0)); glow.addColorStop(1, css(c.line, 0.32));
+    ctx.fillStyle = glow; ctx.fillRect(-20, ground - 16, w + 40, 18);
+    ctx.fillStyle = css(c.line); ctx.fillRect(-20, ground, w + 40, 3);
+  }
+
+  function paintBubble(ctx, x, y, r) {
+    const g = ctx.createRadialGradient(x - r * 0.3, y - r * 0.3, r * 0.1, x, y, r);
+    g.addColorStop(0, 'rgba(255,255,255,0.55)'); g.addColorStop(0.6, 'rgba(160,230,255,0.18)'); g.addColorStop(1, 'rgba(160,230,255,0.5)');
+    ctx.fillStyle = g; ctx.beginPath(); ctx.arc(x, y, r, 0, TAU); ctx.fill();
+    ctx.strokeStyle = 'rgba(220,250,255,0.85)'; ctx.lineWidth = Math.max(1.5, r * 0.13); ctx.stroke();
+    ctx.fillStyle = 'rgba(255,255,255,0.9)';
+    ctx.beginPath(); ctx.ellipse(x - r * 0.38, y - r * 0.42, r * 0.28, r * 0.16, -0.6, 0, TAU); ctx.fill();
+  }
+
+  // spikes: [{ dx, w, h }] from x along the ground.
+  function paintSpikes(ctx, x, spikes, ground) {
+    const width = spikes.reduce((most, spike) => Math.max(most, spike.dx + spike.w), 0);
+    ctx.fillStyle = 'rgba(0,0,0,0.22)';
+    ctx.beginPath(); ctx.ellipse(x + width / 2, ground + 3, width / 2 + 4, 4, 0, 0, TAU); ctx.fill();
+    for (const spike of spikes) {
+      const x0 = x + spike.dx, tx = x0 + spike.w / 2, ty = ground - spike.h;
+      const g = ctx.createLinearGradient(0, ty, 0, ground);
+      g.addColorStop(0, '#ffe38f'); g.addColorStop(1, '#ff8a3d');
+      ctx.fillStyle = g;
+      ctx.beginPath(); ctx.moveTo(x0, ground); ctx.lineTo(tx, ty); ctx.lineTo(x0 + spike.w, ground); ctx.closePath(); ctx.fill();
+      ctx.fillStyle = 'rgba(255,255,255,0.35)';
+      ctx.beginPath(); ctx.moveTo(x0 + spike.w * 0.17, ground); ctx.lineTo(tx, ty + 4); ctx.lineTo(tx - 1, ground); ctx.closePath(); ctx.fill();
+    }
+  }
+
+  function paintUrchin(ctx, x, y, r, turn, ground) {
+    if (ground !== undefined) {
+      ctx.fillStyle = 'rgba(0,0,0,0.18)';
+      ctx.beginPath(); ctx.ellipse(x, ground + 3, r * 0.93, r * 0.2, 0, 0, TAU); ctx.fill();
+    }
+    ctx.fillStyle = '#ff5f7e';
+    ctx.beginPath();
+    for (let i = 0; i < 24; i++) {
+      const a = turn + i * Math.PI / 12, len = i % 2 ? r * 0.95 : r * 1.45;
+      const px = x + Math.cos(a) * len, py = y + Math.sin(a) * len;
+      if (i) ctx.lineTo(px, py); else ctx.moveTo(px, py);
+    }
+    ctx.closePath(); ctx.fill();
+    const k = r / 15;
+    const body = ctx.createRadialGradient(x - 4 * k, y - 5 * k, 2 * k, x, y, r);
+    body.addColorStop(0, '#ffb3c2'); body.addColorStop(1, '#e2345c');
+    ctx.fillStyle = body; ctx.beginPath(); ctx.arc(x, y, r, 0, TAU); ctx.fill();
+    for (const ex of [-6, 3]) {
+      ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.arc(x + ex * k, y - k, 3.8 * k, 0, TAU); ctx.fill();
+      ctx.fillStyle = '#2a0d1c'; ctx.beginPath(); ctx.arc(x + (ex - 1.4) * k, y - 0.5 * k, 2 * k, 0, TAU); ctx.fill();
+    }
+    ctx.strokeStyle = '#2a0d1c'; ctx.lineWidth = 1.8 * k; ctx.lineCap = 'round';
+    ctx.beginPath(); ctx.moveTo(x - 10 * k, y - 7 * k); ctx.lineTo(x - 3 * k, y - 5 * k); ctx.moveTo(x + 7 * k, y - 7 * k); ctx.lineTo(x + k, y - 5 * k); ctx.stroke();
+  }
+
+  // The blob, centre (x, y), radius r. look: vy, squash, time, grounded, blink; ground — where its shadow falls.
+  function paintBlob(ctx, x, y, r, look) {
+    look = look || {};
+    const vy = look.vy || 0, squash = look.squash || 0, time = look.time || 0, grounded = look.grounded !== false;
+    const k0 = r / 22;
+    if (look.ground !== undefined) {
+      const air = look.ground - r - y, near = Math.max(0.25, 1 - air / (220 * k0));
+      ctx.fillStyle = css([0, 0, 0], 0.28 * near);
+      ctx.beginPath(); ctx.ellipse(x, look.ground + 2 * k0, r * 1.1 * near, 5 * k0 * near, 0, 0, TAU); ctx.fill();
+    }
+    const stretch = Math.max(-0.22, Math.min(0.28, -vy / 1500));
+    const wobble = grounded ? Math.sin(time * 7) * 0.035 : 0;
+    const k = squash * 0.35;
+    ctx.save();
+    ctx.translate(x, y + r);   // squash around the feet, so the blob stays on the floor
+    ctx.rotate(grounded ? 0 : Math.max(-0.25, Math.min(0.25, vy / 3000)));
+    ctx.scale((1 - stretch * 0.55 + k + wobble) * k0, (1 + stretch - k - wobble) * k0);
+    ctx.translate(0, -22);
+    const R = 22;
+    const glow = ctx.createRadialGradient(0, 0, R * 0.6, 0, 0, R * 1.8);
+    glow.addColorStop(0, 'rgba(124,242,200,0.25)'); glow.addColorStop(1, 'rgba(124,242,200,0)');
+    ctx.fillStyle = glow; ctx.beginPath(); ctx.arc(0, 0, R * 1.8, 0, TAU); ctx.fill();
+    const body = ctx.createRadialGradient(-7, -9, 3, 0, 0, R * 1.15);
+    body.addColorStop(0, '#dafff1'); body.addColorStop(0.45, '#7cf2c8'); body.addColorStop(1, '#2fbf98');
+    ctx.fillStyle = body;
+    ctx.beginPath();
+    ctx.moveTo(0, -R);
+    ctx.bezierCurveTo(R * 0.75, -R, R * 1.05, -R * 0.2, R, R * 0.45);
+    ctx.bezierCurveTo(R * 0.9, R * 1.15, -R * 0.9, R * 1.15, -R, R * 0.45);
+    ctx.bezierCurveTo(-R * 1.05, -R * 0.2, -R * 0.75, -R, 0, -R);
+    ctx.fill();
+    ctx.fillStyle = 'rgba(255,255,255,0.75)';
+    ctx.beginPath(); ctx.ellipse(-9, -11, 6, 3.4, -0.6, 0, TAU); ctx.fill();
+    ctx.beginPath(); ctx.arc(-14, -4, 1.6, 0, TAU); ctx.fill();
+    const open = look.blink ? 0.15 : 1, gaze = Math.max(-2, Math.min(2, vy / 300));
+    for (const ex of [1, 12]) {
+      ctx.fillStyle = '#fff';
+      ctx.beginPath(); ctx.ellipse(ex, -5, 4.6, 5.4 * open, 0, 0, TAU); ctx.fill();
+      if (open > 0.5) {
+        ctx.fillStyle = '#1b1640'; ctx.beginPath(); ctx.arc(ex + 1.5, -5 + gaze, 2.6, 0, TAU); ctx.fill();
+        ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.arc(ex + 2.4, -6.2 + gaze, 0.9, 0, TAU); ctx.fill();
+      }
+    }
+    ctx.fillStyle = 'rgba(255,105,170,0.62)';
+    ctx.beginPath(); ctx.ellipse(-5, 4, 4, 2.4, 0, 0, TAU); ctx.fill();
+    ctx.beginPath(); ctx.ellipse(17, 4, 3.4, 2.2, 0, 0, TAU); ctx.fill();
+    ctx.strokeStyle = '#1b1640'; ctx.lineWidth = 1.8; ctx.lineCap = 'round';
+    ctx.beginPath();
+    if (grounded) ctx.arc(7, 3, 4, 0.2 * Math.PI, 0.8 * Math.PI);
+    else ctx.arc(7, 6, 2.4, 0, TAU);
+    ctx.stroke();
+    ctx.restore();
+  }
+
   function createGame(opts) {
     opts = opts || {};
     const lang = opts.lang === 'en' ? 'en' : 'ru';
@@ -269,8 +429,8 @@
 
     // The round buttons at the top right, in game coordinates.
     function uiAt(x, y) {
-      if (Math.hypot(x - (W - 28), y - 30) < 20) return 'sound';
-      if (s.mode === 'play' && Math.hypot(x - (W - 72), y - 30) < 20) return 'pause';
+      if (Math.hypot(x - (W - 28), y - 30) < 24) return 'sound';
+      if (s.mode === 'play' && Math.hypot(x - (W - 72), y - 30) < 22) return 'pause';
       return null;
     }
 
@@ -366,102 +526,16 @@
       return out;
     }
 
-    function drawSky(ctx, c) {
-      const sky = ctx.createLinearGradient(0, 0, 0, GROUND);
-      sky.addColorStop(0, css(c.top)); sky.addColorStop(1, css(c.bottom));
-      ctx.fillStyle = sky; ctx.fillRect(-20, -20, W + 40, GROUND + 20);
-      for (const st of s.stars) {
-        ctx.fillStyle = css(WHITE, 0.25 + 0.45 * (0.5 + 0.5 * Math.sin(s.time * 2 + st.p)));
-        ctx.beginPath(); ctx.arc(st.x, st.y, st.r, 0, TAU); ctx.fill();
-      }
-      const mx = 278, my = 128;
-      const halo = ctx.createRadialGradient(mx, my, 6, mx, my, 120);
-      halo.addColorStop(0, css(c.glow, 0.35)); halo.addColorStop(1, css(c.glow, 0));
-      ctx.fillStyle = halo; ctx.fillRect(mx - 120, my - 120, 240, 240);
-      ctx.fillStyle = css(c.glow, 0.9); ctx.beginPath(); ctx.arc(mx, my, 26, 0, TAU); ctx.fill();
-      ctx.fillStyle = css(c.top, 0.14);
-      ctx.beginPath(); ctx.arc(mx - 8, my - 5, 6, 0, TAU); ctx.fill();
-      ctx.beginPath(); ctx.arc(mx + 9, my + 8, 4, 0, TAU); ctx.fill();
-      for (const b of s.ambient) {
-        const x = b.x + Math.sin(s.time * 1.3 + b.p) * 6;
-        ctx.strokeStyle = css(WHITE, 0.14); ctx.lineWidth = 1.2;
-        ctx.beginPath(); ctx.arc(x, b.y, b.r, 0, TAU); ctx.stroke();
-        ctx.fillStyle = css(WHITE, 0.2);
-        ctx.beginPath(); ctx.arc(x - b.r * 0.35, b.y - b.r * 0.35, b.r * 0.25, 0, TAU); ctx.fill();
-      }
-    }
-
-    function hillPath(ctx, offset, base, amp, freq) {
-      ctx.beginPath(); ctx.moveTo(-20, GROUND);
-      for (let x = -20; x <= W + 20; x += 10) {
-        const u = (x + offset) * freq;
-        ctx.lineTo(x, base - amp * (0.55 + 0.45 * Math.sin(u)) - amp * 0.25 * Math.sin(u * 2.7 + 1));
-      }
-      ctx.lineTo(W + 20, GROUND); ctx.closePath();
-    }
-
-    function drawLand(ctx, c) {
-      hillPath(ctx, s.farX, GROUND - 60, 90, 0.012); ctx.fillStyle = css(c.far); ctx.fill();
-      hillPath(ctx, s.nearX, GROUND - 10, 60, 0.02); ctx.fillStyle = css(c.near); ctx.fill();
-      ctx.fillStyle = css(c.ground); ctx.fillRect(-20, GROUND, W + 40, H - GROUND + 20);
-      ctx.fillStyle = css(c.near, 0.6);
-      const off = s.groundX % 48;
-      for (let x = -off - 48; x < W + 48; x += 48) {
-        ctx.beginPath(); ctx.ellipse(x + 12, GROUND + 26, 10, 3, 0, 0, TAU); ctx.fill();
-        ctx.beginPath(); ctx.ellipse(x + 36, GROUND + 60, 14, 4, 0, 0, TAU); ctx.fill();
-      }
-      const glow = ctx.createLinearGradient(0, GROUND - 16, 0, GROUND + 2);
-      glow.addColorStop(0, css(c.line, 0)); glow.addColorStop(1, css(c.line, 0.32));
-      ctx.fillStyle = glow; ctx.fillRect(-20, GROUND - 16, W + 40, 18);
-      ctx.fillStyle = css(c.line); ctx.fillRect(-20, GROUND, W + 40, 3);
-    }
-
-    function drawBubble(ctx, x, y, r) {
-      const g = ctx.createRadialGradient(x - r * 0.3, y - r * 0.3, r * 0.1, x, y, r);
-      g.addColorStop(0, 'rgba(255,255,255,0.55)'); g.addColorStop(0.6, 'rgba(160,230,255,0.18)'); g.addColorStop(1, 'rgba(160,230,255,0.5)');
-      ctx.fillStyle = g; ctx.beginPath(); ctx.arc(x, y, r, 0, TAU); ctx.fill();
-      ctx.strokeStyle = 'rgba(220,250,255,0.85)'; ctx.lineWidth = 1.5; ctx.stroke();
-      ctx.fillStyle = 'rgba(255,255,255,0.9)';
-      ctx.beginPath(); ctx.ellipse(x - r * 0.38, y - r * 0.42, r * 0.28, r * 0.16, -0.6, 0, TAU); ctx.fill();
-    }
-
+    function drawSky(ctx, c) { paintSky(ctx, c, { w: W, ground: GROUND, time: s.time, stars: s.stars, ambient: s.ambient }); }
+    function drawLand(ctx, c) { paintLand(ctx, c, { w: W, h: H, ground: GROUND, farX: s.farX, nearX: s.nearX, groundX: s.groundX }); }
     function drawObstacles(ctx) {
       for (const o of s.obstacles) {
-        if (o.type === 'spikes') {
-          ctx.fillStyle = 'rgba(0,0,0,0.22)';
-          ctx.beginPath(); ctx.ellipse(o.x + o.w / 2, GROUND + 3, o.w / 2 + 4, 4, 0, 0, TAU); ctx.fill();
-          for (const spike of o.spikes) {
-            const x0 = o.x + spike.dx, tx = x0 + spike.w / 2, ty = GROUND - spike.h;
-            const g = ctx.createLinearGradient(0, ty, 0, GROUND);
-            g.addColorStop(0, '#ffe38f'); g.addColorStop(1, '#ff8a3d');
-            ctx.fillStyle = g;
-            ctx.beginPath(); ctx.moveTo(x0, GROUND); ctx.lineTo(tx, ty); ctx.lineTo(x0 + spike.w, GROUND); ctx.closePath(); ctx.fill();
-            ctx.fillStyle = 'rgba(255,255,255,0.35)';
-            ctx.beginPath(); ctx.moveTo(x0 + 4, GROUND); ctx.lineTo(tx, ty + 4); ctx.lineTo(tx - 1, GROUND); ctx.closePath(); ctx.fill();
-          }
-          continue;
-        }
-        const y = orbY(o), turn = s.time * 2 + o.phase;
-        ctx.fillStyle = 'rgba(0,0,0,0.18)';
-        ctx.beginPath(); ctx.ellipse(o.x, GROUND + 3, 14, 3, 0, 0, TAU); ctx.fill();
-        ctx.fillStyle = '#ff5f7e';
-        ctx.beginPath();
-        for (let i = 0; i < 24; i++) {
-          const a = turn + i * Math.PI / 12, len = i % 2 ? o.r * 0.95 : o.r * 1.45;
-          const px = o.x + Math.cos(a) * len, py = y + Math.sin(a) * len;
-          if (i) ctx.lineTo(px, py); else ctx.moveTo(px, py);
-        }
-        ctx.closePath(); ctx.fill();
-        const body = ctx.createRadialGradient(o.x - 4, y - 5, 2, o.x, y, o.r);
-        body.addColorStop(0, '#ffb3c2'); body.addColorStop(1, '#e2345c');
-        ctx.fillStyle = body; ctx.beginPath(); ctx.arc(o.x, y, o.r, 0, TAU); ctx.fill();
-        for (const ex of [-6, 3]) {
-          ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.arc(o.x + ex, y - 1, 3.8, 0, TAU); ctx.fill();
-          ctx.fillStyle = '#2a0d1c'; ctx.beginPath(); ctx.arc(o.x + ex - 1.4, y - 0.5, 2, 0, TAU); ctx.fill();
-        }
-        ctx.strokeStyle = '#2a0d1c'; ctx.lineWidth = 1.8; ctx.lineCap = 'round';
-        ctx.beginPath(); ctx.moveTo(o.x - 10, y - 7); ctx.lineTo(o.x - 3, y - 5); ctx.moveTo(o.x + 7, y - 7); ctx.lineTo(o.x + 1, y - 5); ctx.stroke();
+        if (o.type === 'spikes') paintSpikes(ctx, o.x, o.spikes, GROUND);
+        else paintUrchin(ctx, o.x, orbY(o), o.r, s.time * 2 + o.phase, GROUND);
       }
+    }
+    function drawBlob(ctx) {
+      paintBlob(ctx, BX, s.y, R, { vy: s.vy, squash: s.squash, time: s.time, grounded: s.grounded, blink: s.blinkT > 0, ground: GROUND });
     }
 
     function drawParticles(ctx, front) {
@@ -491,57 +565,6 @@
       }
     }
 
-    function drawBlob(ctx) {
-      const air = FLOOR - s.y, near = Math.max(0.25, 1 - air / 220);
-      ctx.fillStyle = css([0, 0, 0], 0.28 * near);
-      ctx.beginPath(); ctx.ellipse(BX, GROUND + 2, R * 1.1 * near, 5 * near, 0, 0, TAU); ctx.fill();
-
-      const stretch = Math.max(-0.22, Math.min(0.28, -s.vy / 1500));
-      const wobble = s.grounded ? Math.sin(s.time * 7) * 0.035 : 0;
-      const k = s.squash * 0.35;
-      ctx.save();
-      ctx.translate(BX, s.y + R);   // squash around the feet, so the blob stays on the floor
-      ctx.rotate(s.grounded ? 0 : Math.max(-0.25, Math.min(0.25, s.vy / 3000)));
-      ctx.scale(1 - stretch * 0.55 + k + wobble, 1 + stretch - k - wobble);
-      ctx.translate(0, -R);
-
-      const glow = ctx.createRadialGradient(0, 0, R * 0.6, 0, 0, R * 1.8);
-      glow.addColorStop(0, 'rgba(124,242,200,0.25)'); glow.addColorStop(1, 'rgba(124,242,200,0)');
-      ctx.fillStyle = glow; ctx.beginPath(); ctx.arc(0, 0, R * 1.8, 0, TAU); ctx.fill();
-
-      const body = ctx.createRadialGradient(-7, -9, 3, 0, 0, R * 1.15);
-      body.addColorStop(0, '#dafff1'); body.addColorStop(0.45, '#7cf2c8'); body.addColorStop(1, '#2fbf98');
-      ctx.fillStyle = body;
-      ctx.beginPath();
-      ctx.moveTo(0, -R);
-      ctx.bezierCurveTo(R * 0.75, -R, R * 1.05, -R * 0.2, R, R * 0.45);
-      ctx.bezierCurveTo(R * 0.9, R * 1.15, -R * 0.9, R * 1.15, -R, R * 0.45);
-      ctx.bezierCurveTo(-R * 1.05, -R * 0.2, -R * 0.75, -R, 0, -R);
-      ctx.fill();
-      ctx.fillStyle = 'rgba(255,255,255,0.75)';
-      ctx.beginPath(); ctx.ellipse(-9, -11, 6, 3.4, -0.6, 0, TAU); ctx.fill();
-      ctx.beginPath(); ctx.arc(-14, -4, 1.6, 0, TAU); ctx.fill();
-
-      const open = s.blinkT > 0 ? 0.15 : 1, look = Math.max(-2, Math.min(2, s.vy / 300));
-      for (const ex of [1, 12]) {
-        ctx.fillStyle = '#fff';
-        ctx.beginPath(); ctx.ellipse(ex, -5, 4.6, 5.4 * open, 0, 0, TAU); ctx.fill();
-        if (open > 0.5) {
-          ctx.fillStyle = '#1b1640'; ctx.beginPath(); ctx.arc(ex + 1.5, -5 + look, 2.6, 0, TAU); ctx.fill();
-          ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.arc(ex + 2.4, -6.2 + look, 0.9, 0, TAU); ctx.fill();
-        }
-      }
-      ctx.fillStyle = 'rgba(255,122,182,0.45)';
-      ctx.beginPath(); ctx.ellipse(-5, 4, 4, 2.4, 0, 0, TAU); ctx.fill();
-      ctx.beginPath(); ctx.ellipse(17, 4, 3.4, 2.2, 0, 0, TAU); ctx.fill();
-      ctx.strokeStyle = '#1b1640'; ctx.lineWidth = 1.8; ctx.lineCap = 'round';
-      ctx.beginPath();
-      if (s.grounded) ctx.arc(7, 3, 4, 0.2 * Math.PI, 0.8 * Math.PI);
-      else ctx.arc(7, 6, 2.4, 0, TAU);
-      ctx.stroke();
-      ctx.restore();
-    }
-
     function iconButton(ctx, x, y, kind) {
       ctx.fillStyle = css(WHITE, 0.14); ctx.beginPath(); ctx.arc(x, y, 17, 0, TAU); ctx.fill();
       ctx.fillStyle = '#fff'; ctx.strokeStyle = '#fff'; ctx.lineWidth = 2; ctx.lineCap = 'round';
@@ -567,8 +590,10 @@
         ctx.fillStyle = 'rgba(0,0,0,0.25)'; ctx.fillText(String(s.score), 0, 3);
         ctx.fillStyle = '#fff'; ctx.fillText(String(s.score), 0, 0);
         ctx.restore();
-        ctx.font = '600 13px ' + FONT; ctx.fillStyle = css(WHITE, 0.65);
-        ctx.fillText(t.best + ': ' + s.best, W / 2, 84);
+        // Past the old best the line counts along with the score, in gold.
+        const beating = s.mode === 'play' && s.score > s.best && s.best > 0;
+        ctx.font = '600 13px ' + FONT; ctx.fillStyle = beating ? css(GOLD) : css(WHITE, 0.65);
+        ctx.fillText(t.best + ': ' + Math.max(s.best, s.score), W / 2, 84);
         if (s.combo > 1 && s.mode === 'play') {
           const grow2 = 1 + s.comboPop * 0.3;
           ctx.save(); ctx.translate(W / 2, 110); ctx.scale(grow2, grow2);
@@ -644,7 +669,7 @@
       }
       drawSky(ctx, c);
       drawLand(ctx, c);
-      for (const b of s.bubbles) drawBubble(ctx, b.x, bubbleY(b), CONFIG.bubble * (1 + Math.sin(s.time * 5 + b.p) * 0.06));
+      for (const b of s.bubbles) paintBubble(ctx, b.x, bubbleY(b), CONFIG.bubble * (1 + Math.sin(s.time * 5 + b.p) * 0.06));
       drawObstacles(ctx);
       drawParticles(ctx, false);
       if (s.mode !== 'over') drawBlob(ctx);
@@ -660,5 +685,6 @@
     return { press, tap: press, release, pause, togglePause, setMuted, uiAt, step, draw, state: s, onGround: () => s.grounded };
   }
 
-  root.BlobHop = { createGame, W, H, CONFIG, VERSION, BEST_KEY };
+  const paint = { sky: paintSky, land: paintLand, bubble: paintBubble, spikes: paintSpikes, urchin: paintUrchin, blob: paintBlob, themes: THEME_RGB, css, font: FONT };
+  root.BlobHop = { createGame, W, H, GROUND, CONFIG, VERSION, BEST_KEY, TEXT, paint };
 })(typeof window !== 'undefined' ? window : globalThis);

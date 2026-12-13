@@ -3,6 +3,13 @@
 A one-tap browser game: a jelly blob hops over spikes, dodges urchins and catches bubbles.
 Play it at <https://doxoinc.github.io/blob-hop/>.
 
+<p>
+  <img src="press/shot-title.png" width="200" alt="Title screen">
+  <img src="press/shot-play.png" width="200" alt="Jumping over spikes for bubbles">
+  <img src="press/shot-urchins.png" width="200" alt="Urchins">
+  <img src="press/shot-record.png" width="200" alt="A new best">
+</p>
+
 ## Controls
 
 - Tap, click, `Space`, `↑`, `W` or `Enter` — jump; once more in the air — double jump.
@@ -19,7 +26,11 @@ Play it at <https://doxoinc.github.io/blob-hop/>.
 ## Files
 
 - `game.js` — logic and drawing, no browser APIs (runs in Node for the tests).
-- `main.js` — canvas sizing, input, synth sounds, saving the best score.
+- `main.js` — canvas sizing, input, synth sounds, saving the best score. Inside a dotop post it also takes keys the
+  page around it forwards (`{ type: 'dotop:key' }` messages), so Space works even when the frame has lost the focus.
+- `press/` — promo art drawn with the game's own painting: open `press/index.html` (served over http) to see the
+  cover, slides, banner, backdrop and screens; `press/index.html?save` writes them back with a server that takes
+  `POST /save`.
 
 ## Tests
 

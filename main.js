@@ -99,19 +99,33 @@
   }, { passive: false });
   window.addEventListener('pointerup', () => game.release());
   window.addEventListener('pointercancel', () => game.release());
+  // A button let go outside the window never sends pointerup: the jump must not stay held.
+  window.addEventListener('pointerout', e => { if (!e.relatedTarget) game.release(); });
 
   const JUMP_KEYS = ['Space', 'ArrowUp', 'KeyW', 'Enter', 'NumpadEnter'];
-  const isJump = e => JUMP_KEYS.includes(e.code) || e.key === ' ' || e.key === 'Spacebar';
-  window.addEventListener('keydown', e => {
-    if (isJump(e)) {
-      e.preventDefault();
-      if (!e.repeat) { audioContext(); game.press(); }
-      return;
+  const isJump = (code, key) => JUMP_KEYS.includes(code) || key === ' ' || key === 'Spacebar';
+
+  // One place for keys, whether they come to this page or from the site the game is shown in.
+  function key(type, code, keyName, repeat) {
+    if (isJump(code, keyName)) {
+      if (type === 'keyup') { game.release(); return true; }
+      if (!repeat) { audioContext(); game.press(); }
+      return true;
     }
-    if (e.code === 'KeyP' || e.code === 'Escape') { e.preventDefault(); game.togglePause(); return; }
-    if (e.code === 'KeyM') toggleMute();
+    if (type !== 'keydown' || repeat) return false;
+    if (code === 'KeyP' || code === 'Escape') { game.togglePause(); return true; }
+    if (code === 'KeyM') { toggleMute(); return true; }
+    return false;
+  }
+  window.addEventListener('keydown', e => { if (key('keydown', e.code, e.key, e.repeat)) e.preventDefault(); });
+  window.addEventListener('keyup', e => { if (key('keyup', e.code, e.key, false)) e.preventDefault(); });
+
+  // On dotop the game plays in a frame: keys pressed while the page around it has the focus arrive as messages.
+  window.addEventListener('message', e => {
+    const data = e.data;
+    if (e.source !== window.parent || window.parent === window || !data || data.type !== 'dotop:key') return;
+    if (data.event === 'keydown' || data.event === 'keyup') key(data.event, String(data.code || ''), String(data.key || ''), Boolean(data.repeat));
   });
-  window.addEventListener('keyup', e => { if (isJump(e)) game.release(); });
 
   // Leaving the tab or the game's frame pauses a run instead of losing it.
   document.addEventListener('visibilitychange', () => { if (document.hidden) game.pause(); });
