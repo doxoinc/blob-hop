@@ -113,6 +113,8 @@
       return true;
     }
     if (type !== 'keydown' || repeat) return false;
+    // In a dotop post Escape closes the player, as it does on the page around it.
+    if (code === 'Escape' && window.parent !== window) { window.parent.postMessage({ type: 'dotop:escape' }, '*'); return true; }
     if (code === 'KeyP' || code === 'Escape') { game.togglePause(); return true; }
     if (code === 'KeyM') { toggleMute(); return true; }
     return false;

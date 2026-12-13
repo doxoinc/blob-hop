@@ -14,7 +14,8 @@ Play it at <https://doxoinc.github.io/blob-hop/>.
 
 - Tap, click, `Space`, `↑`, `W` or `Enter` — jump; once more in the air — double jump.
 - Hold the jump to go higher.
-- `P` or `Esc` — pause, `M` — sound on and off. Leaving the tab pauses the run.
+- `P` or `Esc` — pause, `M` — sound on and off. Leaving the tab pauses the run. Inside a dotop post `Esc` closes the
+  player instead (the game asks the page with a `{ type: 'dotop:escape' }` message).
 
 ## What is in it
 
